@@ -1,18 +1,29 @@
+FROM python:3.12-slim AS build
+
+WORKDIR /build
+
+RUN python -m venv /opt/venv
+
+COPY requirements.txt .
+
+RUN /opt/venv/bin/pip install --no-cache-dir -r requirements.txt
+
 FROM python:3.12-slim
 
-RUN useradd --create-home --uid 6767 app 
+COPY --from=build /opt/venv /opt/venv
+
+ENV PATH="/opt/venv/bin:$PATH"
+ENV PORT=8080
+ENV COUNTER_FILE=/data/visits.txt
+
+RUN useradd --create-home --uid 6767 app
 RUN mkdir -p /data && chown app:app /data
 
-USER app
-
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install -r requirements.txt
 
 COPY app.py .
 
-ENV PORT=8080
-ENV COUNTER_FILE=./data/visits.txt
+USER app
 
 EXPOSE 8080
 
