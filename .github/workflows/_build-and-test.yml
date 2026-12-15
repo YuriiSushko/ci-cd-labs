@@ -24,7 +24,7 @@ jobs:
 
     outputs:
       tests: ${{ steps.test.outputs.tests }}
-      image_id: ${{ steps.docker.outputs.image_id }}
+      image_id: ${{ steps.docker.outputs.imageid }}
 
     steps:
       - uses: actions/checkout@v4
