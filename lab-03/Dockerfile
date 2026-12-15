@@ -4,10 +4,12 @@ FROM python:${PYTHON_VERSION}-slim
 
 WORKDIR /app
 
-COPY requirements-dev.txt .
+COPY requirements.txt .
 
-RUN pip install --no-cache-dir -r requirements-dev.txt
+RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-CMD ["python", "--version"]
+EXPOSE 8080
+
+CMD ["python", "app.py"]
