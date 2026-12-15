@@ -4,8 +4,8 @@
 
 | Run  | Duration | URL |
 |------|----------|-----|
-| Cold | 32s      | https://github.com/YuriiSushko/ci-cd-labs/actions/runs/49592670319 |
-| Warm | 12s      | https://github.com/YuriiSushko/ci-cd-labs/actions/runs/49594853962 |
+| Cold | 52s      | https://github.com/YuriiSushko/ci-cd-labs/actions/runs/49592670319 |
+| Warm | 40s      | https://github.com/YuriiSushko/ci-cd-labs/actions/runs/49595819319 |
 
-Time saved: 20 seconds \
-Percentage saved: 62.5%
+Time saved: 16 seconds \
+Percentage saved: 23.1%
