@@ -1,3 +1,3 @@
 output "url" {
-  value = "https://grizik.tech/Yurii%20Sushko/"
+  value = trimsuffix(var.public_url, "/")
 }
