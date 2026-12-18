@@ -1,0 +1,19 @@
+server {
+    listen 80;
+    resolver 127.0.0.11 valid=5s ipv6=off;
+
+    # Caddy checks the edge even before the environments exist.
+    location = /health { return 200 "ok\n"; }
+
+    # Terraform generates one route per environment.
+%{ for env in envs ~}
+    location /${env}/ {
+        # Resolve the proxy through Docker DNS at request time so edge can start first.
+        set $backend ${env}-proxy;
+        # Strip the prefix so /integration/health reaches Flask as /health.
+        rewrite ^/${env}/(.*)$ /$1 break;
+        proxy_pass http://$backend:80;
+        proxy_connect_timeout 2s;
+    }
+%{ endfor ~}
+}
