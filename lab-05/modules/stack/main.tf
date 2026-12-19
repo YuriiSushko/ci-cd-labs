@@ -4,6 +4,10 @@ terraform {
   }
 }
 
+locals {
+  db_user = "marsik"
+}
+
 resource "docker_network" "private" {
   name = "${var.env}-net"
 }
@@ -34,7 +38,7 @@ resource "docker_container" "db" {
   networks_advanced { name = docker_network.private.name }
 
   env = [
-    "POSTGRES_USER=marsik",
+    "POSTGRES_USER=${local.db_user}",
     "POSTGRES_DB=catshop",
     "POSTGRES_PASSWORD=${var.db_password}",
   ]
@@ -59,7 +63,7 @@ resource "docker_container" "app" {
     "APP_SECRET=${var.app_secret}",
     "CAT_GREETING=${var.cat_greeting}",
     "IMAGE_DIGEST=${split("@", var.image)[1]}",
-    "DATABASE_URL=postgresql://catshop:${replace(urlencode(var.db_password), "+", "%20")}@${docker_container.db.name}:5432/catshop",
+    "DATABASE_URL=postgresql://${local.db_user}:${replace(urlencode(var.db_password), "+", "%20")}@${docker_container.db.name}:5432/catshop",
   ]
 }
 

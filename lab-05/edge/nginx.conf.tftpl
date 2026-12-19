@@ -7,6 +7,9 @@ server {
 
     # Terraform generates one route per environment.
 %{ for env in envs ~}
+    # Serve the catalog internally so a redirect cannot drop Caddy's user prefix.
+    rewrite ^/${env}/?$ /${env}/cats last;
+
     location /${env}/ {
         # Resolve the proxy through Docker DNS at request time so edge can start first.
         set $backend ${env}-proxy;
