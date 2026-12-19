@@ -1,0 +1,16 @@
+upstream catshop {
+    zone catshop 64k;
+%{ for web in backends ~}
+    server ${web}:80;
+%{ endfor ~}
+}
+
+server {
+    listen 80;
+
+    location / {
+        proxy_pass http://catshop;
+        proxy_connect_timeout 1s;
+        proxy_next_upstream error timeout;
+    }
+}
