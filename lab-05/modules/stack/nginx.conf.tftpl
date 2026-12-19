@@ -1,0 +1,18 @@
+upstream catshop {
+    zone catshop 64k;
+    # Docker can assign new IPs when the application image changes.
+    resolver 127.0.0.11 valid=5s ipv6=off;
+%{ for app in backends ~}
+    server ${app}:8080 resolve;
+%{ endfor ~}
+}
+
+server {
+    listen 80;
+
+    location / {
+        proxy_pass http://catshop;
+        proxy_connect_timeout 2s;
+        proxy_next_upstream error timeout http_502 http_503;
+    }
+}

@@ -1,0 +1,161 @@
+name: Lab 5 deployment
+
+on:
+  pull_request:
+    paths: ["lab-05/**", "!lab-05/PROMOTION.md", ".github/workflows/lab-05.yml"]
+  push:
+    branches: [main]
+    paths: ["lab-05/**", "!lab-05/PROMOTION.md", ".github/workflows/lab-05.yml"]
+  workflow_dispatch:
+    inputs:
+      clear_space:
+        description: "Remove Lab 04 containers on the course server before applying edge"
+        type: boolean
+        default: false
+
+concurrency:
+  group: lab-05-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # Fork PRs cannot publish packages or use the course credentials.
+    if: github.ref == 'refs/heads/main' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      repository: ${{ steps.name.outputs.repository }}
+      digest: ${{ steps.publish.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: name
+        run: echo "repository=ghcr.io/${GITHUB_REPOSITORY,,}/catshop" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and publish once
+        id: publish
+        uses: docker/build-push-action@v6
+        with:
+          context: lab-05/app
+          build-args: GIT_SHA=${{ github.sha }}
+          tags: ${{ steps.name.outputs.repository }}:${{ github.sha }}
+          push: true
+
+  resolve:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: read
+    outputs:
+      image: ${{ steps.pin.outputs.image }}
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Resolve and test the published image by digest
+        id: pin
+        env:
+          REPOSITORY: ${{ needs.build.outputs.repository }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          image="$REPOSITORY@$DIGEST"
+          docker pull "$image"
+          docker run --rm -i "$image" python - <<'PY'
+          from app import app
+          client = app.test_client()
+          assert client.get("/health").data.strip() == b"ok"
+          assert client.get("/whoami").status_code == 200
+          assert client.get("/missing").status_code == 404
+          PY
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+  edge:
+    needs: resolve
+    runs-on: ubuntu-24.04
+    permissions: &deploy_permissions
+      contents: read
+      id-token: write
+      packages: read
+    env:
+      ROOT: lab-05/edge
+    # Integration and prod reuse these steps with their own ROOT and GitHub Environment.
+    steps: &deploy_steps
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.12.2
+          terraform_wrapper: false
+      - id: cert
+        uses: kse-ci-cd-basics-course/catshop-grader/catshop-cert@v1
+        with:
+          signer: https://grizik.tech
+      - id: state
+        uses: kse-ci-cd-basics-course/catshop-grader/catshop-state@v1
+        with:
+          login: ${{ steps.cert.outputs.login }}
+          state_name: lab-05-${{ github.job }}
+      - name: Plan on PRs, deploy on main
+        id: deploy
+        env:
+          ADDRESS: ${{ steps.state.outputs.address }}
+          LOCK: ${{ steps.state.outputs.lock_address }}
+          CLEAR_SPACE: ${{ inputs.clear_space || false }}
+          TF_VAR_image: ${{ needs.resolve.outputs.image }}
+          TF_VAR_db_password: ${{ secrets.DB_PASSWORD }}
+          TF_VAR_app_secret: ${{ secrets.APP_SECRET }}
+          TF_VAR_cat_greeting: ${{ vars.CAT_GREETING }}
+          DOCKER_REGISTRY_USER: ${{ github.actor }}
+          DOCKER_REGISTRY_PASS: ${{ github.token }}
+        run: bash lab-05/ci/deploy.sh
+      - name: Check health, readiness and deployed version
+        if: github.event_name != 'pull_request'
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+          IMAGE: ${{ needs.resolve.outputs.image }}
+        run: bash lab-05/ci/verify.sh
+      - name: Save the promotion report
+        if: github.job == 'prod'
+        uses: actions/upload-artifact@v4
+        with:
+          name: promotion
+          path: PROMOTION.md
+          if-no-files-found: error
+
+  integration:
+    needs: [resolve, edge]
+    runs-on: ubuntu-24.04
+    permissions: *deploy_permissions
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
+    environment:
+      name: integration
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      ROOT: lab-05/envs/integration
+    steps: *deploy_steps
+
+  prod:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [resolve, integration]
+    runs-on: ubuntu-24.04
+    permissions: *deploy_permissions
+    environment:
+      name: prod
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      ROOT: lab-05/envs/prod
+      INTEGRATION: ${{ needs.integration.outputs.url }}
+    steps: *deploy_steps
