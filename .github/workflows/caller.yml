@@ -2,10 +2,21 @@ name: Build and test CI
 
 on:
   push:
+    paths:
+      - 'lab-03/**'
+      - '.github/workflows/caller.yml'
+      - '.github/workflows/_build-and-test.yml'
+      - '.github/actions/install-and-test/**'
   pull_request:
+    paths:
+      - 'lab-03/**'
+      - '.github/workflows/caller.yml'
+      - '.github/workflows/_build-and-test.yml'
+      - '.github/actions/install-and-test/**'
   workflow_dispatch:
 
 jobs:
+  # Separate jobs let report read each Python version's outputs by name.
   build_311:
     uses: ./.github/workflows/_build-and-test.yml
     with:
