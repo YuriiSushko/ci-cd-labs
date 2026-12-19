@@ -11,6 +11,11 @@ terraform {
 
 provider "docker" {
   host = var.docker_host
+
+  # The workflow supplies DOCKER_REGISTRY_USER and DOCKER_REGISTRY_PASS.
+  registry_auth {
+    address = "ghcr.io"
+  }
 }
 
 module "stack" {
