@@ -1,3 +1,109 @@
+# Catshop - CI/CD Pipeline
+## Architecture
+
+```mermaid
+flowchart TD
+    A[GitHub Actions] --> B[Build and publish to GHCR]
+    B --> C[Test image by digest]
+    C --> D[Terraform Edge]
+    D --> E[Integration deployment]
+    E --> F[Health and readiness checks]
+    F --> G[Manual approval]
+    G --> H[Production deployment]
+
+    I[Caddy] --> J[Edge nginx]
+    J --> K[Integration proxy]
+    J --> L[Production proxy]
+
+    K --> M[2 application replicas]
+    L --> N[2 application replicas]
+
+    M --> O[Integration PostgreSQL]
+    N --> P[Production PostgreSQL]
+
+    Q[VictoriaMetrics] --> J
+```
+
+## Environments
+
+| Environment | URL |
+|---|---|
+| Integration | https://grizik.tech/YuriiSushko/integration/ |
+| Production | https://grizik.tech/YuriiSushko/prod/ |
+
+Both environments use the same Docker image digest and separate databases, secrets and configuration.
+
+## Deploy with GitHub Actions
+
+The `integration` and `prod` GitHub environments each need their own `DB_PASSWORD` and `APP_SECRET` secrets and a `CAT_GREETING` variable. Production requires reviewer approval and deploys only from `main`.
+
+1. Open [Lab 5 deployment](https://github.com/YuriiSushko/ci-cd-labs/actions/workflows/lab-05.yml) in **Actions**. Select **Run workflow**, choose `main` and leave **Remove Lab 04 containers** unchecked. Use that option only when retiring a Lab 04 stack that still occupies the course port.
+2. Click **Run workflow** and open the new run. Wait for `build`, `resolve`, `edge` and `integration` to pass. The workflow builds one image, tests it by digest and deploys it to integration.
+3. Check [integration readiness](https://grizik.tech/YuriiSushko/integration/ready) for `"ready": true` and `"store": "postgres"`. Try the [catalogue](https://grizik.tech/YuriiSushko/integration/cats) before approving.
+4. In the run, click **Review deployments**, select **prod**, then click **Approve and deploy**.
+5. Once `prod` passes, compare the two `/version` responses below. The `sha` and `digest` should match, while the `config` hashes in `/ready` should differ. The run's **Artifacts** section contains the `promotion` report.
+
+Pushes to `main` that change `lab-05/**` (except `lab-05/PROMOTION.md`) or `.github/workflows/lab-05.yml` start the same workflow automatically. Pull requests only plan infrastructure changes.
+
+## Explore the deployed service
+
+Open either environment link above to view the first page of the catalogue as JSON. Use these links to explore the API in your browser.
+
+| Endpoint | Integration | Production | What to check |
+|---|---|---|---|
+| `/cats?page=2` | [Page 2](https://grizik.tech/YuriiSushko/integration/cats?page=2) | [Page 2](https://grizik.tech/YuriiSushko/prod/cats?page=2) | Change `page` to browse the catalogue. |
+| `/health` | [Health](https://grizik.tech/YuriiSushko/integration/health) | [Health](https://grizik.tech/YuriiSushko/prod/health) | A running app returns `ok`. |
+| `/ready` | [Readiness](https://grizik.tech/YuriiSushko/integration/ready) | [Readiness](https://grizik.tech/YuriiSushko/prod/ready) | Check database connectivity and the configuration hash. |
+| `/version` | [Version](https://grizik.tech/YuriiSushko/integration/version) | [Version](https://grizik.tech/YuriiSushko/prod/version) | Compare the Git commit and image digest. |
+| `/whoami` | [Replica](https://grizik.tech/YuriiSushko/integration/whoami) | [Replica](https://grizik.tech/YuriiSushko/prod/whoami) | Refresh several times to see which replica answered. |
+| `/visits` | [Visits](https://grizik.tech/YuriiSushko/integration/visits) | [Visits](https://grizik.tech/YuriiSushko/prod/visits) | Each request increments that environment's database counter. |
+
+## Infrastructure
+
+Terraform manages three independent remote HTTP states:
+
+- lab-05-edge
+- lab-05-integration
+- lab-05-prod
+
+Authentication uses short-lived credentials obtained through GitHub OIDC. State locking prevents concurrent modifications.
+
+## Monitoring
+
+VictoriaMetrics collects metrics from all four application replicas
+every 30 seconds. Application logs are written to stdout in JSON format.
+
+Public requests to `/metrics` return `403` by design. Run the [monitoring queries](lab-06/QUERIES.md) in [VictoriaMetrics](https://grizik.tech/obs/vmui/) to view the collected data.
+
+## Running locally
+
+```bash
+cd lab-05/app
+docker build -t catshop .
+docker run --rm -p 127.0.0.1:8080:8080 catshop
+```
+
+Open http://localhost:8080/cats.
+
+Without a database connection, the application uses local file storage.
+
+## Lab implementations
+
+| Lab | Topic | Pull request |
+|---|---|---|
+| 01 | Docker and Compose | [PR #1](https://github.com/YuriiSushko/ci-cd-labs/pull/1) |
+| 02 | Testing and publishing | [PR #2](https://github.com/YuriiSushko/ci-cd-labs/pull/2) |
+| 03 | Reusable workflows and caching | [PR #3](https://github.com/YuriiSushko/ci-cd-labs/pull/3) |
+| 04 | Terraform | [PR #4](https://github.com/YuriiSushko/ci-cd-labs/pull/4) |
+| 05 | Environments and promotion | [PR #5](https://github.com/YuriiSushko/ci-cd-labs/pull/5) |
+| 06 | Observability | [PR #7](https://github.com/YuriiSushko/ci-cd-labs/pull/7) |
+
+## Known limitations
+
+- Container logs are lost when containers are removed.
+- Resource saturation is not measured.
+- Both environments depend on the same physical server.
+
 # catshop-labs — your repository for the whole course
 
 One repository. One folder per lab. Every lab lands here, so by December this repo *is* your
