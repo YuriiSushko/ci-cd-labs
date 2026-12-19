@@ -1,4 +1,4 @@
-- Image digest: 
-- Integration: 
-- Production: 
-- Run: 
+- Image digest: sha256:168b65a24646878d208483c18bb6c0da0dd15989e1c4ba996341b380eb5d236b
+- Integration: https://grizik.tech/YuriiSushko/integration
+- Production: https://grizik.tech/YuriiSushko/prod
+- Run: https://github.com/YuriiSushko/ci-cd-labs/actions/runs/50423047346
