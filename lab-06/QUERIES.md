@@ -1,4 +1,4 @@
-Draft
+Course VictoriaMetrics · 2026-12-19 08:34:02–08:39:02 UTC
 
 ## Error rate
 
@@ -8,7 +8,7 @@ sum by (env) (
 )
 ```
 
-integration _ errors/s | prod _ errors/s
+integration 0.00667 errors/s | prod 0 errors/s
 
 ## P95 latency
 
@@ -20,7 +20,7 @@ histogram_quantile(0.95,
 )
 ```
 
-integration _ ms | prod _ ms
+integration 3.533 ms | prod 0.858 ms
 
 ## Successful GET /cats requests
 
@@ -30,4 +30,4 @@ sum by (env) (
 )
 ```
 
-integration _ | prod _
+integration 20 | prod 8
