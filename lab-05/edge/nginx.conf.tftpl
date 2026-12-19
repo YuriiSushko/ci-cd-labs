@@ -10,6 +10,15 @@ server {
     # Serve the catalog internally so a redirect cannot drop Caddy's user prefix.
     rewrite ^/${env}/?$ /${env}/cats last;
 
+    # Caddy adds this header to public requests. The scraper connects directly.
+    location /${env}/metrics {
+        if ($http_x_forwarded_for != "") { return 403; }
+        set $backend ${env}-proxy;
+        rewrite ^/${env}/(.*)$ /$1 break;
+        proxy_pass http://$backend:80;
+        proxy_connect_timeout 2s;
+    }
+
     location /${env}/ {
         # Resolve the proxy through Docker DNS at request time so edge can start first.
         set $backend ${env}-proxy;
