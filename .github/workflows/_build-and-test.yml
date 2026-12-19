@@ -1,0 +1,55 @@
+name: Build and test
+
+on:
+  workflow_call:
+    inputs:
+      python_version:
+        required: true
+        type: string
+      image_tag:
+        required: true
+        type: string
+
+    outputs:
+      tests:
+        description: Test results
+        value: ${{ jobs.build.outputs.tests }}
+      image_id:
+        description: Docker image ID
+        value: ${{ jobs.build.outputs.image_id }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    outputs:
+      tests: ${{ steps.test.outputs.tests }}
+      image_id: ${{ steps.docker.outputs.imageid }}
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache pip dependencies
+        uses: actions/cache@v4
+        with:
+            path: ~/.cache/pip
+            key: ${{ runner.os }}-pip-${{ inputs.python_version }}-${{ hashFiles('lab-03/requirements*.txt') }}
+            restore-keys: |
+                ${{ runner.os }}-pip-${{ inputs.python_version }}-
+
+      - name: Install dependencies and run pytest
+        id: test
+        uses: ./.github/actions/install-and-test
+        with:
+          python-version: ${{ inputs.python_version }}
+          working-directory: lab-03
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+      - id: docker
+        uses: docker/build-push-action@v6
+        with:
+            context: lab-03
+            tags: ${{ inputs.image_tag }}
+            build-args: PYTHON_VERSION=${{ inputs.python_version }}
+            cache-from: type=gha,scope=${{ inputs.python_version }}
+            cache-to: type=gha,scope=${{ inputs.python_version }},mode=max
